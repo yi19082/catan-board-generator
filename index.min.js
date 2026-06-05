@@ -806,13 +806,45 @@
         `;
     }
 
+    function showGenerationWarning(message) {
+        const warning = document.getElementById("generation-warning");
+
+        if (!warning) {
+            return;
+        }
+
+        window.clearTimeout(warning.hideTimer);
+        warning.textContent = message;
+        warning.setAttribute("aria-hidden", "false");
+        warning.classList.remove("generation-warning-flash");
+        void warning.offsetWidth;
+        warning.classList.add("generation-warning-visible");
+        warning.classList.add("generation-warning-flash");
+        warning.hideTimer = window.setTimeout(() => {
+            hideGenerationWarning();
+        }, 3200);
+    }
+
+    function hideGenerationWarning() {
+        const warning = document.getElementById("generation-warning");
+
+        if (!warning) {
+            return;
+        }
+
+        window.clearTimeout(warning.hideTimer);
+        warning.classList.remove("generation-warning-visible");
+        warning.classList.remove("generation-warning-flash");
+        warning.setAttribute("aria-hidden", "true");
+    }
+
     function fillTiles(options = {}) {
         const showWarnings = options.showWarnings ?? false;
         const result = generateTileBag();
 
         if (!result.tiles) {
             if (showWarnings) {
-                alert("This board could not be generated with the current settings. Loosen the 6 & 8 or clustering rules and try again.");
+                showGenerationWarning("Could not generate a board with these settings. Try again or loosen the fairness rules.");
             }
             return false;
         }
@@ -820,7 +852,9 @@
         result.tiles.forEach(updateTile);
 
         if (showWarnings && result.relaxed) {
-            alert("Generated the closest board possible, but some clustering rules could not be fully satisfied. Loosen the fairness values if you want faster shuffles.");
+            showGenerationWarning("Generated the closest board possible. Some fairness rules could not be fully satisfied.");
+        } else if (showWarnings) {
+            hideGenerationWarning();
         }
 
         return true;
@@ -833,27 +867,27 @@
         const expectedChits = config.tileCount - resources.desert;
 
         if (Object.values(resources).some((count) => count < 0)) {
-            alert("Resource counts cannot be negative.");
+            showGenerationWarning("Resource counts cannot be negative.");
             return false;
         }
 
         if (Object.values(resources).some((count) => !Number.isInteger(count))) {
-            alert("Resource counts must be whole numbers.");
+            showGenerationWarning("Resource counts must be whole numbers.");
             return false;
         }
 
         if (chits.some((chit) => !Number.isInteger(chit))) {
-            alert("Chit counts must be whole numbers.");
+            showGenerationWarning("Chit counts must be whole numbers.");
             return false;
         }
 
         if (totalResources !== config.tileCount) {
-            alert(`Total resource tiles must be ${config.tileCount}. You have ${totalResources}.`);
+            showGenerationWarning(`Total resource tiles must be ${config.tileCount}. You have ${totalResources}.`);
             return false;
         }
 
         if (totalChits !== expectedChits) {
-            alert(`Total number chits must be ${expectedChits}. You have ${totalChits}.`);
+            showGenerationWarning(`Total number chits must be ${expectedChits}. You have ${totalChits}.`);
             return false;
         }
 
@@ -862,7 +896,7 @@
             const highProbabilityCapacity = getHighProbabilityCapacity();
 
             if (highProbabilityCount > highProbabilityCapacity) {
-                alert(`6 & 8 cannot be separated on this board with ${highProbabilityCount} high-probability chits. Use ${highProbabilityCapacity} or fewer, or allow 6 & 8 to touch.`);
+                showGenerationWarning(`6 & 8 cannot be separated on this board with ${highProbabilityCount} high-probability chits. Use ${highProbabilityCapacity} or fewer, or allow 6 & 8 to touch.`);
                 return false;
             }
         }
@@ -992,7 +1026,7 @@
 
                 if (!canDisableAdjacentHighProbability(chits)) {
                     input.checked = true;
-                    alert(`6 & 8 cannot be separated on this board with ${highProbabilityCount} high-probability chits. Use ${highProbabilityCapacity} or fewer, or keep 6 & 8 Can Touch enabled.`);
+                    showGenerationWarning(`6 & 8 cannot be separated on this board with ${highProbabilityCount} high-probability chits. Use ${highProbabilityCapacity} or fewer, or keep 6 & 8 Can Touch enabled.`);
                 }
             }
         }
