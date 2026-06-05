@@ -4,7 +4,11 @@
     const COUNTED_RESOURCES = ["wood", "brick", "sheep", "wheat", "ore"];
     const CHIT_VALUES = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12];
     const HIGH_PROBABILITY_CHITS = new Set([6, 8]);
-    const MAX_SHUFFLE_ATTEMPTS = 5000;
+    const MAX_SHUFFLE_ATTEMPTS = 2500;
+    const MAX_CHIT_PLACEMENT_ATTEMPTS = 90;
+    const DEFAULT_CLUSTER_LIMIT = 1;
+    const DEFAULT_ALLOW_ADJACENT_HIGH_PROBABILITY = true;
+    const highProbabilityCapacityByMode = {};
 
     const probabilityDots = {
         2: ".",
@@ -183,7 +187,9 @@
 
     const state = {
         mode: readMode(),
-        allowAdjacentHighProbability: true,
+        settingsByMode: Object.fromEntries(
+            Object.keys(boardConfigs).map((mode) => [mode, createDefaultBoardSettings()])
+        ),
         boardByMode: Object.fromEntries(
             Object.entries(boardConfigs).map(([mode, config]) => [
                 mode,
@@ -194,6 +200,24 @@
             ])
         )
     };
+
+    function createDefaultBoardSettings() {
+        return {
+            allowAdjacentHighProbability: DEFAULT_ALLOW_ADJACENT_HIGH_PROBABILITY,
+            maxAdjacentSameChits: 0,
+            maxAdjacentSameResources: Object.fromEntries(
+                COUNTED_RESOURCES.map((resource) => [resource, DEFAULT_CLUSTER_LIMIT])
+            )
+        };
+    }
+
+    function currentSettings() {
+        if (!state.settingsByMode[state.mode]) {
+            state.settingsByMode[state.mode] = createDefaultBoardSettings();
+        }
+
+        return state.settingsByMode[state.mode];
+    }
 
     function readMode() {
         const selectedMap = document.getElementById("selected-map");
@@ -223,7 +247,7 @@
 
     function getNumberInputValue(id) {
         const element = document.getElementById(id);
-        return element ? parseInt(element.value, 10) || 0 : 0;
+        return element ? parseIntegerValue(element.value) : 0;
     }
 
     function setNumberInputValue(id, value) {
@@ -233,12 +257,118 @@
         }
     }
 
+    function parseIntegerValue(value) {
+        const parsed = Number(value);
+        return Number.isInteger(parsed) ? parsed : 0;
+    }
+
+    function clampInteger(value, min, max) {
+        const parsed = parseIntegerValue(value);
+        return Math.min(Math.max(parsed, min), max);
+    }
+
     function countItems(items, value) {
         return items.filter((item) => item === value).length;
     }
 
+    function countHighProbabilityChits(chits) {
+        return chits.filter((chit) => HIGH_PROBABILITY_CHITS.has(chit)).length;
+    }
+
+    function getHighProbabilityCapacity(mode = state.mode) {
+        if (highProbabilityCapacityByMode[mode] !== undefined) {
+            return highProbabilityCapacityByMode[mode];
+        }
+
+        const config = boardConfigs[mode] || currentConfig();
+        const adjacency = getAdjacency(config);
+        let best = 0;
+
+        function search(vertices, count) {
+            if (count + vertices.length <= best) {
+                return;
+            }
+
+            if (vertices.length === 0) {
+                best = Math.max(best, count);
+                return;
+            }
+
+            const tileIndex = vertices[0];
+            const remaining = vertices.slice(1);
+            search(remaining, count);
+
+            const blockedTiles = new Set([tileIndex, ...(adjacency[tileIndex] || [])]);
+            search(remaining.filter((candidate) => !blockedTiles.has(candidate)), count + 1);
+        }
+
+        search(Array.from({ length: config.tileCount }, (_, index) => index), 0);
+        highProbabilityCapacityByMode[mode] = best;
+        return best;
+    }
+
     function repeatValue(value, count) {
         return Array.from({ length: count }, () => value);
+    }
+
+    function getRowStartIndexes(config) {
+        let nextStart = 0;
+        return config.tilesPerRow.map((tileCount) => {
+            const rowStart = nextStart;
+            nextStart += tileCount;
+            return rowStart;
+        });
+    }
+
+    function buildStaggeredRowAdjacency(config) {
+        const rowStarts = getRowStartIndexes(config);
+        const adjacency = {};
+
+        config.tilesPerRow.forEach((tileCount, rowIndex) => {
+            for (let columnIndex = 0; columnIndex < tileCount; columnIndex += 1) {
+                const tileIndex = rowStarts[rowIndex] + columnIndex;
+                const neighbors = new Set();
+
+                if (columnIndex > 0) {
+                    neighbors.add(tileIndex - 1);
+                }
+                if (columnIndex < tileCount - 1) {
+                    neighbors.add(tileIndex + 1);
+                }
+
+                [-1, 1].forEach((rowOffset) => {
+                    const neighborRowIndex = rowIndex + rowOffset;
+                    const neighborRowTileCount = config.tilesPerRow[neighborRowIndex];
+
+                    if (!neighborRowTileCount) {
+                        return;
+                    }
+
+                    const neighborRowStart = rowStarts[neighborRowIndex];
+                    const neighborColumns = neighborRowTileCount > tileCount
+                        ? [columnIndex, columnIndex + 1]
+                        : [columnIndex - 1, columnIndex];
+
+                    neighborColumns.forEach((neighborColumnIndex) => {
+                        if (neighborColumnIndex >= 0 && neighborColumnIndex < neighborRowTileCount) {
+                            neighbors.add(neighborRowStart + neighborColumnIndex);
+                        }
+                    });
+                });
+
+                adjacency[tileIndex] = Array.from(neighbors).sort((first, second) => first - second);
+            }
+        });
+
+        return adjacency;
+    }
+
+    function getAdjacency(config = currentConfig()) {
+        if (config.className === "normal" || config.className === "super_expanded") {
+            return buildStaggeredRowAdjacency(config);
+        }
+
+        return config.adjacency;
     }
 
     function getOffsets(config) {
@@ -309,86 +439,279 @@
         return Math.max(config.tileCount - boardState.resources.length, 0);
     }
 
-    function createTileBag() {
+    function createResourceLayout() {
         const config = currentConfig();
         const boardState = state.boardByMode[state.mode];
         const desertCount = getDesertCount();
-        const resources = randomize([
+        return randomize([
             ...boardState.resources,
             ...repeatValue("desert", desertCount)
-        ]);
-        const chits = randomize(boardState.chits);
-        let chitIndex = 0;
+        ]).slice(0, config.tileCount);
+    }
 
-        return resources.map((resource) => {
-            if (resource === "desert") {
-                return {
-                    resource,
-                    chit: "",
-                    probability: ""
-                };
-            }
-
-            const chit = chits[chitIndex];
-            chitIndex += 1;
-
+    function buildTilesFromLayout(resources, chitByTile) {
+        return resources.map((resource, index) => {
+            const chit = resource === "desert" ? "" : chitByTile[index];
             return {
                 resource,
                 chit,
                 probability: probabilityDots[chit] || ""
             };
-        }).slice(0, config.tileCount);
+        });
     }
 
-    function hasAdjacentHighProbabilityChits(tiles) {
-        const adjacency = currentConfig().adjacency;
+    function countMatchingNeighbors(tiles, index, getter) {
+        const adjacency = getAdjacency();
+        const value = getter(tiles[index]);
 
-        return tiles.some((tile, index) => {
+        return (adjacency[index] || []).filter((neighborIndex) => {
+            const neighbor = tiles[neighborIndex];
+            return neighbor && getter(neighbor) === value;
+        }).length;
+    }
+
+    function countHighProbabilityAdjacencyViolations(tiles) {
+        const adjacency = getAdjacency();
+        let violations = 0;
+
+        tiles.forEach((tile, index) => {
             if (!HIGH_PROBABILITY_CHITS.has(tile.chit)) {
-                return false;
+                return;
             }
 
-            return (adjacency[index] || []).some((neighborIndex) => {
+            (adjacency[index] || []).forEach((neighborIndex) => {
                 const neighbor = tiles[neighborIndex];
-                return neighbor && HIGH_PROBABILITY_CHITS.has(neighbor.chit);
+                if (neighbor && neighborIndex > index && HIGH_PROBABILITY_CHITS.has(neighbor.chit)) {
+                    violations += 1;
+                }
             });
         });
+
+        return violations;
     }
 
-    function hasTooManyAdjacentResources(tiles, maxAdjacentResources) {
-        const adjacency = currentConfig().adjacency;
-
-        return tiles.some((tile, index) => {
+    function countResourceClusterViolations(tiles) {
+        return tiles.reduce((sum, tile, index) => {
             if (tile.resource === "desert") {
-                return false;
+                return sum;
             }
 
-            const matchingNeighbors = (adjacency[index] || []).filter((neighborIndex) => {
-                const neighbor = tiles[neighborIndex];
-                return neighbor && neighbor.resource === tile.resource;
-            });
+            const limit = currentSettings().maxAdjacentSameResources[tile.resource] ?? DEFAULT_CLUSTER_LIMIT;
+            const matchingNeighbors = countMatchingNeighbors(tiles, index, (candidate) => candidate.resource);
+            return sum + Math.max(matchingNeighbors - limit, 0);
+        }, 0);
+    }
 
-            return matchingNeighbors.length + 1 > maxAdjacentResources;
+    function countChitClusterViolations(tiles) {
+        return tiles.reduce((sum, tile, index) => {
+            if (!tile.chit) {
+                return sum;
+            }
+
+            const matchingNeighbors = countMatchingNeighbors(tiles, index, (candidate) => candidate.chit);
+            return sum + Math.max(matchingNeighbors - currentSettings().maxAdjacentSameChits, 0);
+        }, 0);
+    }
+
+    function scoreTiles(tiles) {
+        const highProbabilityViolations = currentSettings().allowAdjacentHighProbability
+            ? 0
+            : countHighProbabilityAdjacencyViolations(tiles);
+        const resourceClusterViolations = countResourceClusterViolations(tiles);
+        const chitClusterViolations = countChitClusterViolations(tiles);
+
+        return {
+            highProbabilityViolations,
+            resourceClusterViolations,
+            chitClusterViolations,
+            total: (highProbabilityViolations * 100000)
+                + (resourceClusterViolations * 100)
+                + chitClusterViolations
+        };
+    }
+
+    function getChitPlacementOrder(chits) {
+        return randomize(chits).sort((a, b) => {
+            const aPriority = HIGH_PROBABILITY_CHITS.has(a) ? 1 : 0;
+            const bPriority = HIGH_PROBABILITY_CHITS.has(b) ? 1 : 0;
+            return bPriority - aPriority;
         });
     }
 
-    function isValidTileBag(tiles) {
-        if (!state.allowAdjacentHighProbability && hasAdjacentHighProbabilityChits(tiles)) {
+    function findNonAdjacentTiles(tileIndexes, count) {
+        const adjacency = getAdjacency();
+        const candidates = randomize(tileIndexes);
+
+        function search(startIndex, selectedTiles, blockedTiles) {
+            if (selectedTiles.length === count) {
+                return selectedTiles;
+            }
+
+            if (selectedTiles.length + (candidates.length - startIndex) < count) {
+                return null;
+            }
+
+            for (let index = startIndex; index < candidates.length; index += 1) {
+                const tileIndex = candidates[index];
+
+                if (blockedTiles.has(tileIndex)) {
+                    continue;
+                }
+
+                const nextBlockedTiles = new Set(blockedTiles);
+                nextBlockedTiles.add(tileIndex);
+                (adjacency[tileIndex] || []).forEach((neighborIndex) => nextBlockedTiles.add(neighborIndex));
+
+                const result = search(
+                    index + 1,
+                    [...selectedTiles, tileIndex],
+                    nextBlockedTiles
+                );
+
+                if (result) {
+                    return result;
+                }
+            }
+
+            return null;
+        }
+
+        return search(0, [], new Set());
+    }
+
+    function canPlaceChit(chitByTile, tileIndex, chit, enforceChitClusters) {
+        const adjacency = getAdjacency();
+        const neighbors = adjacency[tileIndex] || [];
+
+        if (!currentSettings().allowAdjacentHighProbability && HIGH_PROBABILITY_CHITS.has(chit)) {
+            const hasHighProbabilityNeighbor = neighbors.some((neighborIndex) => (
+                HIGH_PROBABILITY_CHITS.has(chitByTile[neighborIndex])
+            ));
+
+            if (hasHighProbabilityNeighbor) {
+                return false;
+            }
+        }
+
+        if (!enforceChitClusters) {
+            return true;
+        }
+
+        const matchingNeighbors = neighbors.filter((neighborIndex) => chitByTile[neighborIndex] === chit);
+        if (matchingNeighbors.length > currentSettings().maxAdjacentSameChits) {
             return false;
         }
 
-        return !hasTooManyAdjacentResources(tiles, 2);
+        return matchingNeighbors.every((neighborIndex) => {
+            const neighborMatchingCount = (adjacency[neighborIndex] || [])
+                .filter((nextNeighborIndex) => chitByTile[nextNeighborIndex] === chit || nextNeighborIndex === tileIndex)
+                .length;
+            return neighborMatchingCount <= currentSettings().maxAdjacentSameChits;
+        });
+    }
+
+    function placeChits(resources, enforceChitClusters = true) {
+        const boardState = state.boardByMode[state.mode];
+        const availableTiles = resources
+            .map((resource, index) => resource === "desert" ? null : index)
+            .filter((index) => index !== null);
+
+        for (let attempt = 0; attempt < MAX_CHIT_PLACEMENT_ATTEMPTS; attempt += 1) {
+            const chitByTile = {};
+            let chits = getChitPlacementOrder(boardState.chits);
+
+            if (!currentSettings().allowAdjacentHighProbability) {
+                const highProbabilityChits = randomize(chits.filter((chit) => HIGH_PROBABILITY_CHITS.has(chit)));
+                const highProbabilityTiles = findNonAdjacentTiles(availableTiles, highProbabilityChits.length);
+
+                if (!highProbabilityTiles) {
+                    continue;
+                }
+
+                highProbabilityTiles.forEach((tileIndex, index) => {
+                    chitByTile[tileIndex] = highProbabilityChits[index];
+                });
+
+                chits = chits.filter((chit) => !HIGH_PROBABILITY_CHITS.has(chit));
+            }
+
+            function placeNext(chitIndex) {
+                if (chitIndex >= chits.length) {
+                    return true;
+                }
+
+                const chit = chits[chitIndex];
+                const candidates = randomize(availableTiles.filter((tileIndex) => chitByTile[tileIndex] === undefined));
+
+                return candidates.some((tileIndex) => {
+                    if (!canPlaceChit(chitByTile, tileIndex, chit, enforceChitClusters)) {
+                        return false;
+                    }
+
+                    chitByTile[tileIndex] = chit;
+                    if (placeNext(chitIndex + 1)) {
+                        return true;
+                    }
+                    delete chitByTile[tileIndex];
+                    return false;
+                });
+            }
+
+            if (placeNext(0)) {
+                return chitByTile;
+            }
+        }
+
+        return null;
     }
 
     function generateTileBag() {
+        let bestTiles = null;
+        let bestScore = null;
+        let bestResources = null;
+
         for (let attempt = 0; attempt < MAX_SHUFFLE_ATTEMPTS; attempt += 1) {
-            const tiles = createTileBag();
-            if (isValidTileBag(tiles)) {
+            const resources = createResourceLayout();
+            const resourceTiles = resources.map((resource) => ({ resource, chit: "", probability: "" }));
+
+            if (countResourceClusterViolations(resourceTiles) > 0) {
+                const score = scoreTiles(resourceTiles);
+                if (!bestScore || score.total < bestScore.total) {
+                    bestResources = resources;
+                    bestScore = score;
+                }
+                continue;
+            }
+
+            const chitByTile = placeChits(resources);
+            if (!chitByTile) {
+                if (!bestResources) {
+                    bestResources = resources;
+                }
+                continue;
+            }
+
+            const tiles = buildTilesFromLayout(resources, chitByTile);
+            const score = scoreTiles(tiles);
+
+            if (!bestScore || score.total < bestScore.total) {
+                bestTiles = tiles;
+                bestResources = resources;
+                bestScore = score;
+            }
+
+            if (score.total === 0) {
                 return tiles;
             }
         }
 
-        return createTileBag();
+        if (bestTiles) {
+            return bestTiles;
+        }
+
+        const resources = bestResources || createResourceLayout();
+        const chitByTile = placeChits(resources, false) || {};
+        return buildTilesFromLayout(resources, chitByTile);
     }
 
     function updateTile(tileData, index) {
@@ -428,7 +751,7 @@
         generateTileBag().forEach(updateTile);
     }
 
-    function validateCustomSettings(resources, chits) {
+    function validateCustomSettings(resources, chits, allowAdjacentHighProbability) {
         const config = currentConfig();
         const totalResources = Object.values(resources).reduce((sum, count) => sum + count, 0);
         const totalChits = chits.length;
@@ -436,6 +759,16 @@
 
         if (Object.values(resources).some((count) => count < 0)) {
             alert("Resource counts cannot be negative.");
+            return false;
+        }
+
+        if (Object.values(resources).some((count) => !Number.isInteger(count))) {
+            alert("Resource counts must be whole numbers.");
+            return false;
+        }
+
+        if (chits.some((chit) => !Number.isInteger(chit))) {
+            alert("Chit counts must be whole numbers.");
             return false;
         }
 
@@ -449,14 +782,30 @@
             return false;
         }
 
+        if (!allowAdjacentHighProbability) {
+            const highProbabilityCount = countHighProbabilityChits(chits);
+            const highProbabilityCapacity = getHighProbabilityCapacity();
+
+            if (highProbabilityCount > highProbabilityCapacity) {
+                alert(`6 & 8 cannot be separated on this board with ${highProbabilityCount} high-probability chits. Use ${highProbabilityCapacity} or fewer, or allow 6 & 8 to touch.`);
+                return false;
+            }
+        }
+
         return true;
+    }
+
+    function canDisableAdjacentHighProbability(chits = state.boardByMode[state.mode].chits) {
+        const highProbabilityCount = countHighProbabilityChits(chits);
+        return highProbabilityCount <= getHighProbabilityCapacity();
     }
 
     function saveCustomSettings() {
         const resources = getResourceCountsFromInputs();
         const chits = buildChitsFromInputs();
+        const nextSettings = getSettingsFromInputs();
 
-        if (!validateCustomSettings(resources, chits)) {
+        if (!validateCustomSettings(resources, chits, nextSettings.allowAdjacentHighProbability)) {
             return;
         }
 
@@ -464,6 +813,7 @@
             resources: buildResourcesFromCounts(resources),
             chits
         };
+        state.settingsByMode[state.mode] = nextSettings;
 
         const modalElement = document.getElementById("combinedModal");
         const modal = modalElement && window.bootstrap
@@ -474,16 +824,28 @@
             modal.hide();
         }
 
-        generateBoard();
+    }
+
+    function resetCurrentBoardSettings() {
+        const config = currentConfig();
+        state.boardByMode[state.mode] = {
+            resources: config.resources.slice(),
+            chits: config.chits.slice()
+        };
+        state.settingsByMode[state.mode] = createDefaultBoardSettings();
+        populateSettingsModal();
     }
 
     function populateSettingsModal() {
         const boardState = state.boardByMode[state.mode];
+        const config = currentConfig();
 
         COUNTED_RESOURCES.forEach((resource) => {
             setNumberInputValue(`num_${resource}`, countItems(boardState.resources, resource));
+            setNumberInputValue(`cluster_${resource}`, currentSettings().maxAdjacentSameResources[resource]);
         });
         setNumberInputValue("num_desert", getDesertCount());
+        setNumberInputValue("cluster_chits", currentSettings().maxAdjacentSameChits);
 
         CHIT_VALUES.forEach((chit) => {
             setNumberInputValue(`num_${chit}`, countItems(boardState.chits, chit));
@@ -491,8 +853,13 @@
 
         const adjacentInput = document.getElementById("adjacent_6_8_input");
         if (adjacentInput) {
-            adjacentInput.checked = state.allowAdjacentHighProbability;
+            adjacentInput.checked = currentSettings().allowAdjacentHighProbability;
         }
+
+        document.querySelectorAll("[data-resource-total]").forEach((element) => {
+            element.textContent = String(config.tileCount);
+        });
+        updateSettingsTotals();
     }
 
     function syncModeFromDom() {
@@ -542,8 +909,70 @@
     function toggleSetting(settingName) {
         if (settingName === "6_8") {
             const input = document.getElementById("adjacent_6_8_input");
-            state.allowAdjacentHighProbability = input ? input.checked : true;
+
+            if (input && !input.checked) {
+                const chits = buildChitsFromInputs();
+                const highProbabilityCount = countHighProbabilityChits(chits);
+                const highProbabilityCapacity = getHighProbabilityCapacity();
+
+                if (!canDisableAdjacentHighProbability(chits)) {
+                    input.checked = true;
+                    alert(`6 & 8 cannot be separated on this board with ${highProbabilityCount} high-probability chits. Use ${highProbabilityCapacity} or fewer, or keep 6 & 8 Can Touch enabled.`);
+                }
+            }
         }
+    }
+
+    function getSettingsFromInputs() {
+        return {
+            allowAdjacentHighProbability: document.getElementById("adjacent_6_8_input")?.checked ?? true,
+            maxAdjacentSameChits: clampInteger(getNumberInputValue("cluster_chits"), 0, 6),
+            maxAdjacentSameResources: Object.fromEntries(
+                COUNTED_RESOURCES.map((resource) => [
+                    resource,
+                    clampInteger(getNumberInputValue(`cluster_${resource}`), 0, 6)
+                ])
+            )
+        };
+    }
+
+    function getSettingsTotals() {
+        const resources = getResourceCountsFromInputs();
+        const totalResources = Object.values(resources).reduce((sum, count) => sum + count, 0);
+        const expectedChits = currentConfig().tileCount - resources.desert;
+        const totalChits = buildChitsFromInputs().length;
+
+        return {
+            totalResources,
+            expectedResources: currentConfig().tileCount,
+            totalChits,
+            expectedChits
+        };
+    }
+
+    function updateTotalElement(id, value, expected) {
+        const element = document.getElementById(id);
+        if (!element) {
+            return;
+        }
+
+        element.textContent = `${value} / ${expected}`;
+        element.classList.toggle("settings-total-valid", value === expected);
+        element.classList.toggle("settings-total-invalid", value !== expected);
+    }
+
+    function updateSettingsTotals() {
+        const totals = getSettingsTotals();
+        updateTotalElement("resource_total", totals.totalResources, totals.expectedResources);
+        updateTotalElement("chit_total", totals.totalChits, totals.expectedChits);
+    }
+
+    function normalizeIntegerInput(event) {
+        const input = event.target;
+        const max = input.hasAttribute("max") ? parseInt(input.getAttribute("max"), 10) : 99;
+        const value = input.value.replace(/[^\d]/g, "");
+        input.value = value === "" ? "0" : String(clampInteger(value, 0, max));
+        updateSettingsTotals();
     }
 
     function start() {
@@ -558,11 +987,22 @@
         if (combinedModal) {
             combinedModal.addEventListener("show.bs.modal", populateSettingsModal);
         }
+
+        document.querySelectorAll(".settings-number-input").forEach((input) => {
+            input.addEventListener("input", normalizeIntegerInput);
+            input.addEventListener("blur", normalizeIntegerInput);
+        });
+
+        const adjacentInput = document.getElementById("adjacent_6_8_input");
+        if (adjacentInput) {
+            adjacentInput.addEventListener("change", () => toggleSetting("6_8"));
+        }
     }
 
     window.generateBoard = generateBoard;
     window.populateSettingsModal = populateSettingsModal;
     window.saveCustomSettings = saveCustomSettings;
+    window.resetCurrentBoardSettings = resetCurrentBoardSettings;
     window.setBoardMode = switchBoardMode;
     window.switchBoardMode = switchBoardMode;
     window.toggleSetting = toggleSetting;

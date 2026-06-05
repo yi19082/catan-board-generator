@@ -223,6 +223,35 @@ body.mobile-modal-open {
     flex: 0 0 auto;
 }
 
+.modal .settings-resource-row,
+.modal .settings-toggle,
+.modal .settings-chit-grid label,
+.modal .settings-cluster-grid label {
+    display: grid;
+    min-width: 0;
+}
+
+.modal .settings-resource-row,
+.modal .settings-toggle,
+.modal .settings-cluster-grid label {
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.modal .settings-chit-grid label {
+    grid-template-columns: auto auto;
+}
+
+.modal .settings-number-input {
+    max-width: 72px;
+    min-width: 64px;
+    width: 100%;
+}
+
+.modal .settings-tile-label {
+    display: flex;
+    min-width: 0;
+}
+
 .modal-footer .btn {
     font-size: 16px;
     min-height: 42px;
