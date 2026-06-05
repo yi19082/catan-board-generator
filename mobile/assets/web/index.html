@@ -46,58 +46,95 @@
             <h2 class="modal-title fs-5" id="combinedModalLabel">Generation Custom Rules</h2>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
-          <div class="modal-body">
-            <div class="container-fluid">
-              <div class="row g-2">
-                <div class="col-12 col-md-6">
-                  <h5>Resource Counts</h5>
-                  <div class="d-flex align-items-center mb-2">
-                    <img src="pics/wood.png" alt="Wood" class="resource-icon me-2" />
-                    <input id="num_wood" type="number" min="0" max="20" value="4" class="form-control w-auto">
-                  </div>
-                  <div class="d-flex align-items-center mb-2">
-                    <img src="pics/brick.png" alt="Brick" class="resource-icon me-2" />
-                    <input id="num_brick" type="number" min="0" max="20" value="3" class="form-control w-auto">
-                  </div>
-                  <div class="d-flex align-items-center mb-2">
-                    <img src="pics/sheep.png" alt="Sheep" class="resource-icon me-2" />
-                    <input id="num_sheep" type="number" min="0" max="20" value="4" class="form-control w-auto">
-                  </div>
-                  <div class="d-flex align-items-center mb-2">
-                    <img src="pics/wheat.png" alt="Wheat" class="resource-icon me-2" />
-                    <input id="num_wheat" type="number" min="0" max="20" value="4" class="form-control w-auto">
-                  </div>
-                  <div class="d-flex align-items-center mb-2">
-                    <img src="pics/ore.png" alt="Ore" class="resource-icon me-2" />
-                    <input id="num_ore" type="number" min="0" max="20" value="3" class="form-control w-auto">
-                  </div>
-                  <div class="d-flex align-items-center mb-2">
-                    <img src="pics/desert.png" alt="Desert" class="resource-icon me-2" />
-                    <input id="num_desert" type="number" min="0" max="5" value="1" class="form-control w-auto">
-                  </div>
+          <div class="modal-body settings-modal-body">
+            <section class="settings-section">
+              <div class="settings-section-header">
+                <div>
+                  <h3>Resources</h3>
+                  <p>Total must match this board size.</p>
                 </div>
-                <div class="col-12 col-md-6">
-                  <h5>Chit (Number) Counts</h5>
-                  <div class="mb-2"><label for="num_2">2</label> <input id="num_2" type="number" min="0" max="10" value="1" class="form-control w-auto d-inline-block ms-2"></div>
-                  <div class="mb-2"><label for="num_3">3</label> <input id="num_3" type="number" min="0" max="10" value="2" class="form-control w-auto d-inline-block ms-2"></div>
-                  <div class="mb-2"><label for="num_4">4</label> <input id="num_4" type="number" min="0" max="10" value="2" class="form-control w-auto d-inline-block ms-2"></div>
-                  <div class="mb-2"><label for="num_5">5</label> <input id="num_5" type="number" min="0" max="10" value="2" class="form-control w-auto d-inline-block ms-2"></div>
-                  <div class="mb-2"><label for="num_6">6</label> <input id="num_6" type="number" min="0" max="10" value="2" class="form-control w-auto d-inline-block ms-2"></div>
-                  <div class="mb-2"><label for="num_8">8</label> <input id="num_8" type="number" min="0" max="10" value="2" class="form-control w-auto d-inline-block ms-2"></div>
-                  <div class="mb-2"><label for="num_9">9</label> <input id="num_9" type="number" min="0" max="10" value="2" class="form-control w-auto d-inline-block ms-2"></div>
-                  <div class="mb-2"><label for="num_10">10</label> <input id="num_10" type="number" min="0" max="10" value="2" class="form-control w-auto d-inline-block ms-2"></div>
-                  <div class="mb-2"><label for="num_11">11</label> <input id="num_11" type="number" min="0" max="10" value="2" class="form-control w-auto d-inline-block ms-2"></div>
-                  <div class="mb-2"><label for="num_12">12</label> <input id="num_12" type="number" min="0" max="10" value="1" class="form-control w-auto d-inline-block ms-2"></div>
-                  <div class="form-check mt-3">
-                    <input id="adjacent_6_8_input" onchange="toggleSetting('6_8')" type="checkbox" class="form-check-input" checked>
-                    <label class="form-check-label ms-2">6 &amp; 8 Can Touch</label>
-                  </div>
+                <span id="resource_total" class="settings-total">0 / <span data-resource-total>19</span></span>
+              </div>
+              <div class="settings-resource-grid">
+                <label class="settings-resource-row" for="num_wood">
+                  <span><img src="pics/wood.png" alt="" class="resource-icon"> Wood</span>
+                  <input id="num_wood" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="37" value="4" class="form-control settings-number-input">
+                </label>
+                <label class="settings-resource-row" for="num_brick">
+                  <span><img src="pics/brick.png" alt="" class="resource-icon"> Brick</span>
+                  <input id="num_brick" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="37" value="3" class="form-control settings-number-input">
+                </label>
+                <label class="settings-resource-row" for="num_sheep">
+                  <span><img src="pics/sheep.png" alt="" class="resource-icon"> Sheep</span>
+                  <input id="num_sheep" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="37" value="4" class="form-control settings-number-input">
+                </label>
+                <label class="settings-resource-row" for="num_wheat">
+                  <span><img src="pics/wheat.png" alt="" class="resource-icon"> Wheat</span>
+                  <input id="num_wheat" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="37" value="4" class="form-control settings-number-input">
+                </label>
+                <label class="settings-resource-row" for="num_ore">
+                  <span><img src="pics/ore.png" alt="" class="resource-icon"> Ore</span>
+                  <input id="num_ore" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="37" value="3" class="form-control settings-number-input">
+                </label>
+                <label class="settings-resource-row" for="num_desert">
+                  <span><img src="pics/desert.png" alt="" class="resource-icon"> Desert</span>
+                  <input id="num_desert" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="37" value="1" class="form-control settings-number-input">
+                </label>
+              </div>
+            </section>
+
+            <section class="settings-section">
+              <div class="settings-section-header">
+                <div>
+                  <h3>Numbers</h3>
+                  <p>Total must match non-desert tiles.</p>
+                </div>
+                <span id="chit_total" class="settings-total">0 / 18</span>
+              </div>
+              <div class="settings-chit-grid">
+                <label for="num_2"><span class="settings-chit-token"><span class="settings-chit-number">2</span><span class="settings-chit-dots">.</span></span><input id="num_2" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="37" value="1" class="form-control settings-number-input"></label>
+                <label for="num_3"><span class="settings-chit-token"><span class="settings-chit-number">3</span><span class="settings-chit-dots">..</span></span><input id="num_3" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="37" value="2" class="form-control settings-number-input"></label>
+                <label for="num_4"><span class="settings-chit-token"><span class="settings-chit-number">4</span><span class="settings-chit-dots">...</span></span><input id="num_4" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="37" value="2" class="form-control settings-number-input"></label>
+                <label for="num_5"><span class="settings-chit-token"><span class="settings-chit-number">5</span><span class="settings-chit-dots">....</span></span><input id="num_5" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="37" value="2" class="form-control settings-number-input"></label>
+                <label for="num_6"><span class="settings-chit-token high-prob"><span class="settings-chit-number">6</span><span class="settings-chit-dots">.....</span></span><input id="num_6" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="37" value="2" class="form-control settings-number-input high-number-input"></label>
+                <label for="num_8"><span class="settings-chit-token high-prob-special"><span class="settings-chit-number">8</span><span class="settings-chit-dots">.....</span></span><input id="num_8" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="37" value="2" class="form-control settings-number-input high-number-input"></label>
+                <label for="num_9"><span class="settings-chit-token"><span class="settings-chit-number">9</span><span class="settings-chit-dots">....</span></span><input id="num_9" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="37" value="2" class="form-control settings-number-input"></label>
+                <label for="num_10"><span class="settings-chit-token"><span class="settings-chit-number">10</span><span class="settings-chit-dots">...</span></span><input id="num_10" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="37" value="2" class="form-control settings-number-input"></label>
+                <label for="num_11"><span class="settings-chit-token"><span class="settings-chit-number">11</span><span class="settings-chit-dots">..</span></span><input id="num_11" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="37" value="2" class="form-control settings-number-input"></label>
+                <label for="num_12"><span class="settings-chit-token"><span class="settings-chit-number">12</span><span class="settings-chit-dots">.</span></span><input id="num_12" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="37" value="1" class="form-control settings-number-input"></label>
+              </div>
+            </section>
+
+            <section class="settings-section">
+              <div class="settings-section-header">
+                <div>
+                  <h3>Fairness Rules</h3>
+                  <p>Lower values spread matching tiles farther apart.</p>
                 </div>
               </div>
-            </div>
+              <label class="settings-toggle" for="adjacent_6_8_input">
+                <span>
+                  <strong>6 &amp; 8 Can Touch</strong>
+                  <small>Turn off to keep high-probability numbers separated.</small>
+                </span>
+                <input id="adjacent_6_8_input" type="checkbox" class="form-check-input" checked>
+              </label>
+              <div class="settings-cluster-grid" aria-label="Maximum matching neighbors">
+                <label for="cluster_wood"><span class="settings-tile-label"><span class="settings-resource-token wood"></span> Wood</span><input id="cluster_wood" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="6" value="1" class="form-control settings-number-input cluster-input"></label>
+                <label for="cluster_brick"><span class="settings-tile-label"><span class="settings-resource-token brick"></span> Brick</span><input id="cluster_brick" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="6" value="1" class="form-control settings-number-input cluster-input"></label>
+                <label for="cluster_sheep"><span class="settings-tile-label"><span class="settings-resource-token sheep"></span> Sheep</span><input id="cluster_sheep" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="6" value="1" class="form-control settings-number-input cluster-input"></label>
+                <label for="cluster_wheat"><span class="settings-tile-label"><span class="settings-resource-token wheat"></span> Wheat</span><input id="cluster_wheat" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="6" value="1" class="form-control settings-number-input cluster-input"></label>
+                <label for="cluster_ore"><span class="settings-tile-label"><span class="settings-resource-token ore"></span> Ore</span><input id="cluster_ore" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="6" value="1" class="form-control settings-number-input cluster-input"></label>
+                <label for="cluster_chits">Same Number <input id="cluster_chits" type="number" inputmode="numeric" pattern="[0-9]*" step="1" min="0" max="6" value="0" class="form-control settings-number-input cluster-input"></label>
+              </div>
+            </section>
           </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-primary w-100" onclick="saveCustomSettings()">Save and Shuffle</button>
+          <div class="modal-footer settings-modal-footer">
+            <button type="button" class="btn btn-outline-secondary" onclick="resetCurrentBoardSettings()">Reset Defaults</button>
+            <div class="settings-modal-actions">
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+              <button type="button" class="btn btn-primary" onclick="saveCustomSettings()">Save</button>
+            </div>
           </div>
         </div>
       </div>
