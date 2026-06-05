@@ -6,6 +6,7 @@
     const HIGH_PROBABILITY_CHITS = new Set([6, 8]);
     const MAX_SHUFFLE_ATTEMPTS = 2500;
     const MAX_CHIT_PLACEMENT_ATTEMPTS = 90;
+    const GENERATION_TIME_LIMIT_MS = 1200;
     const DEFAULT_CLUSTER_LIMIT = 1;
     const DEFAULT_ALLOW_ADJACENT_HIGH_PROBABILITY = true;
     const highProbabilityCapacityByMode = {};
@@ -538,11 +539,35 @@
         });
     }
 
-    function findNonAdjacentTiles(tileIndexes, count) {
+    function createGenerationContext() {
+        return {
+            deadline: performance.now() + GENERATION_TIME_LIMIT_MS,
+            timedOut: false
+        };
+    }
+
+    function hasGenerationTimedOut(context) {
+        if (!context) {
+            return false;
+        }
+
+        if (context.timedOut || performance.now() > context.deadline) {
+            context.timedOut = true;
+            return true;
+        }
+
+        return false;
+    }
+
+    function findNonAdjacentTiles(tileIndexes, count, context) {
         const adjacency = getAdjacency();
         const candidates = randomize(tileIndexes);
 
         function search(startIndex, selectedTiles, blockedTiles) {
+            if (hasGenerationTimedOut(context)) {
+                return null;
+            }
+
             if (selectedTiles.length === count) {
                 return selectedTiles;
             }
@@ -610,19 +635,23 @@
         });
     }
 
-    function placeChits(resources, enforceChitClusters = true) {
+    function placeChits(resources, enforceChitClusters = true, context) {
         const boardState = state.boardByMode[state.mode];
         const availableTiles = resources
             .map((resource, index) => resource === "desert" ? null : index)
             .filter((index) => index !== null);
 
         for (let attempt = 0; attempt < MAX_CHIT_PLACEMENT_ATTEMPTS; attempt += 1) {
+            if (hasGenerationTimedOut(context)) {
+                return null;
+            }
+
             const chitByTile = {};
             let chits = getChitPlacementOrder(boardState.chits);
 
             if (!currentSettings().allowAdjacentHighProbability) {
                 const highProbabilityChits = randomize(chits.filter((chit) => HIGH_PROBABILITY_CHITS.has(chit)));
-                const highProbabilityTiles = findNonAdjacentTiles(availableTiles, highProbabilityChits.length);
+                const highProbabilityTiles = findNonAdjacentTiles(availableTiles, highProbabilityChits.length, context);
 
                 if (!highProbabilityTiles) {
                     continue;
@@ -636,6 +665,10 @@
             }
 
             function placeNext(chitIndex) {
+                if (hasGenerationTimedOut(context)) {
+                    return false;
+                }
+
                 if (chitIndex >= chits.length) {
                     return true;
                 }
@@ -666,11 +699,16 @@
     }
 
     function generateTileBag() {
+        const context = createGenerationContext();
         let bestTiles = null;
         let bestScore = null;
         let bestResources = null;
 
         for (let attempt = 0; attempt < MAX_SHUFFLE_ATTEMPTS; attempt += 1) {
+            if (hasGenerationTimedOut(context)) {
+                break;
+            }
+
             const resources = createResourceLayout();
             const resourceTiles = resources.map((resource) => ({ resource, chit: "", probability: "" }));
 
@@ -683,7 +721,7 @@
                 continue;
             }
 
-            const chitByTile = placeChits(resources);
+            const chitByTile = placeChits(resources, true, context);
             if (!chitByTile) {
                 if (!bestResources) {
                     bestResources = resources;
@@ -701,17 +739,38 @@
             }
 
             if (score.total === 0) {
-                return tiles;
+                return {
+                    tiles,
+                    relaxed: false,
+                    timedOut: context.timedOut
+                };
             }
         }
 
         if (bestTiles) {
-            return bestTiles;
+            return {
+                tiles: bestTiles,
+                relaxed: bestScore && bestScore.total > 0,
+                timedOut: context.timedOut
+            };
         }
 
         const resources = bestResources || createResourceLayout();
-        const chitByTile = placeChits(resources, false) || {};
-        return buildTilesFromLayout(resources, chitByTile);
+        const chitByTile = placeChits(resources, false, context);
+
+        if (!chitByTile) {
+            return {
+                tiles: null,
+                relaxed: false,
+                timedOut: context.timedOut
+            };
+        }
+
+        return {
+            tiles: buildTilesFromLayout(resources, chitByTile),
+            relaxed: true,
+            timedOut: context.timedOut
+        };
     }
 
     function updateTile(tileData, index) {
@@ -747,8 +806,24 @@
         `;
     }
 
-    function fillTiles() {
-        generateTileBag().forEach(updateTile);
+    function fillTiles(options = {}) {
+        const showWarnings = options.showWarnings ?? false;
+        const result = generateTileBag();
+
+        if (!result.tiles) {
+            if (showWarnings) {
+                alert("This board could not be generated with the current settings. Loosen the 6 & 8 or clustering rules and try again.");
+            }
+            return false;
+        }
+
+        result.tiles.forEach(updateTile);
+
+        if (showWarnings && result.relaxed) {
+            alert("Generated the closest board possible, but some clustering rules could not be fully satisfied. Loosen the fairness values if you want faster shuffles.");
+        }
+
+        return true;
     }
 
     function validateCustomSettings(resources, chits, allowAdjacentHighProbability) {
@@ -903,7 +978,7 @@
         }
 
         syncModeFromDom();
-        fillTiles();
+        fillTiles({ showWarnings: true });
     }
 
     function toggleSetting(settingName) {
