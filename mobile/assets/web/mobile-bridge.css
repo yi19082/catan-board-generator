@@ -4,6 +4,11 @@
     --native-safe-bottom: 0px;
     --native-safe-left: 0px;
     --mobile-gap: clamp(8px, 2.5vw, 18px);
+    --mobile-board-size: min(
+        calc(100vw - var(--native-safe-left) - var(--native-safe-right) - (var(--mobile-gap) * 2)),
+        calc(100vh - var(--native-safe-top) - var(--native-safe-bottom) - 142px),
+        720px
+    );
 }
 
 html,
@@ -45,21 +50,21 @@ body.mobile-modal-open {
 
 #board {
     flex: 0 0 auto;
-    max-width: min(100%, 720px);
+    max-width: 100%;
 }
 
 @media all and (orientation: portrait) {
     #board {
-        height: min(calc(100vw - var(--native-safe-left) - var(--native-safe-right) - (var(--mobile-gap) * 2)), calc(100vh - var(--native-safe-top) - var(--native-safe-bottom) - 142px));
+        height: var(--mobile-board-size);
         left: auto;
         margin: var(--mobile-gap) auto 0;
         transform: none;
-        width: min(calc(100vw - var(--native-safe-left) - var(--native-safe-right) - (var(--mobile-gap) * 2)), calc(100vh - var(--native-safe-top) - var(--native-safe-bottom) - 142px));
+        width: var(--mobile-board-size);
     }
 
     .border-normal {
-        width: min(calc(100vw - var(--native-safe-left) - var(--native-safe-right) - (var(--mobile-gap) * 2)), calc(100vh - var(--native-safe-top) - var(--native-safe-bottom) - 142px));
-        height: calc(min(calc(100vw - var(--native-safe-left) - var(--native-safe-right) - (var(--mobile-gap) * 2)), calc(100vh - var(--native-safe-top) - var(--native-safe-bottom) - 142px)) * 1.732050808 / 2);
+        width: var(--mobile-board-size);
+        height: calc(var(--mobile-board-size) * 1.732050808 / 2);
     }
 }
 
